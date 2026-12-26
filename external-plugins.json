@@ -1,0 +1,8 @@
+{
+  "plugins": [
+    {
+      "name": "3d-modeling-printing",
+      "repository": "https://github.com/dtavana/3d-modeling-printing-plugin"
+    }
+  ]
+}

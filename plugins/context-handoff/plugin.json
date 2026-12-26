@@ -1,0 +1,16 @@
+{
+  "name": "context-handoff",
+  "displayName": "Context Handoff",
+  "version": "0.1.0",
+  "description": "Automatically checkpoints conversation state to HANDOFF.md at 85% context usage and resumes from it after compaction.",
+  "author": {
+    "name": "dtavana",
+    "url": "https://github.com/dtavana"
+  },
+  "repository": "https://github.com/dtavana/haki",
+  "suggestedPrompts": [
+    "Write a HANDOFF.md checkpoint of our current progress",
+    "Resume from the latest HANDOFF.md checkpoint",
+    "Explain how the context-handoff threshold is configured"
+  ]
+}

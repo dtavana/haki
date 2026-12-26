@@ -1,0 +1,11 @@
+{
+  "context-handoff": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python3 ./scripts/context_handoff_hook.py",
+        "timeout": 5
+      }
+    ]
+  }
+}
