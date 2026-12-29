@@ -11,6 +11,7 @@ Supports three invocation modes:
 - **Single-issue mode** (recommended for automated runners): one top-level `agy` conversation per issue, already assigned `#<num>` (and typically pre-claimed with `in-progress`).
 - **Batch coordinator mode** (manual invocation): polls all `agent-ready` issues up to the concurrency cap and runs the pipeline for eligible issues.
 - **PR review-feedback mode**: one top-level `agy` conversation per open PR with unaddressed human review comments, following sibling `pr-feedback-prompt.md` (evaluates feedback technically, fixes valid items in an isolated `jj` workspace rooted at `<head_ref>@origin`, pushes, watches CI, and replies inline).
+- **PR conflict-resolution mode**: one top-level `agy` conversation per open conflicting PR (`mergeable == "CONFLICTING"` / `dirty`), following sibling `pr-rebase-prompt.md` (rebases onto `<base_ref>@origin` in an isolated `jj` workspace, resolves conflicts oldest-first, verifies with quality gates / Visual QA / `pro` Verifier, pushes, and watches CI).
 
 ## Label State Machine
 
@@ -45,6 +46,14 @@ In single-account GitHub workflows where the human and agent share the same GitH
 - Final top-level PR review-feedback summary comment (advances the watermark so completed comments are never reprocessed):
   ```markdown
   <!-- agent:issue-teamwork:addressed-through=<target_ts> -->
+  ```
+- Final top-level PR conflict-resolution summary comment (deduplicates rebase attempts for a given `<base_sha>:<head_sha>` pair until either branch moves):
+  ```markdown
+  <!-- agent:issue-teamwork:rebased-onto=<base_sha>:<head_sha> -->
+  ```
+- Fallback/blocker comment when PR conflict resolution stops or exits without finishing (prevents retry loops on the same `<base_sha>:<head_sha>` pair):
+  ```markdown
+  <!-- agent:issue-teamwork:failed-rebase=<base_sha>:<head_sha> -->
   ```
 *(Automated runners also ignore legacy pre-marker comments, bot accounts, blank bodies, and `PENDING` reviews.)*
 
@@ -81,6 +90,7 @@ Role prompt templates live alongside this file:
 - `visual-qa-prompt.md` — Stage 3 (Visual QA / Screenshotter)
 - `verifier-prompt.md` — Stage 4 (Verifier & Red-Teamer)
 - `pr-feedback-prompt.md` — PR review-feedback mode
+- `pr-rebase-prompt.md` — PR conflict-resolution mode
 
 | Stage | Role | Model Tier | Workspace | Artifact |
 | :--- | :--- | :--- | :--- | :--- |

@@ -58,6 +58,7 @@ Keep diffs minimal, verify every claim against the codebase before editing, and 
    1. `cd <repo_dir> && jj --no-pager git fetch`
    2. `cd <repo_dir> && jj --no-pager workspace add --name pr-<pr>-ws -r <head_ref>@origin <scratch_dir>/ws`
    3. `cd <scratch_dir>/ws && jj --no-pager new <head_ref>@origin -m "fix: address review feedback on PR #<pr>"`
+   *(If the PR currently has merge conflicts with `<base_ref>@origin` or the reviewer asks to rebase onto `<base_ref>`, check `jj --no-pager bookmark list --tracked <head_ref>` and run `jj --no-pager bookmark track <head_ref>@origin` if untracked, rebase `<base_ref>@origin..@` onto `<base_ref>@origin` using `-o` — never `-A` — and resolve conflicts oldest-first following `pr-rebase-prompt.md` before applying the feedback edits.)*
 3. Dispatch the Implementer (`Model: "flash"`, escalating to `"pro"` on round 3; `Workspace: "inherit"`, working exclusively inside `<scratch_dir>/ws`) using `implementer-prompt.md` with `<scratch_dir>/feedback.md` as its brief and `AGENTS.md`. Require updated tests and every applicable quality gate in `AGENTS.md` to pass.
 4. If `frontend/**` changed in this round, dispatch Stage 3 Visual QA (`Model: "flash"`, `visual-qa-prompt.md`) against `<scratch_dir>/ws`.
 5. Dispatch a fresh Stage 4 Verifier & Red-Teamer (`Model: "pro"`, read-only, `verifier-prompt.md`) against `jj --no-pager diff --git` in `<scratch_dir>/ws`, `<scratch_dir>/feedback.md`, and any regenerated PNGs until `VERDICT: PASS` (max 3 rounds; `flash` rounds 1–2, `pro` round 3).
