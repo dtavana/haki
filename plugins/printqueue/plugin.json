@@ -1,0 +1,11 @@
+{
+  "name": "printqueue",
+  "displayName": "PrintQueue",
+  "version": "0.1.0",
+  "description": "Connects Antigravity to the self-hosted PrintQueue MCP server to list, queue, attach files to, and hand off 3D prints.",
+  "author": {
+    "name": "dtavana",
+    "url": "https://github.com/dtavana"
+  },
+  "repository": "https://github.com/dtavana/haki"
+}

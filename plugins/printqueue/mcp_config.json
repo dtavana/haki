@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "printqueue": {
+      "url": "https://prints.internal.dtavana.dev/mcp"
+    }
+  }
+}
