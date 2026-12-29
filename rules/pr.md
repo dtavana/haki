@@ -16,6 +16,7 @@ All Pull Request (PR) operations must adhere to a standardized workflow combinin
 5. **CI Monitoring**: Immediately monitor remote checks with `gh pr checks --watch` after PR creation to ensure CI pipeline completion.
 6. **Report PR Link**: Return the resulting PR URL and verification status to the user.
 7. **Prevent Pager Hangs**: Always use the `--no-pager` flag for non-interactive jj commands (e.g., `jj --no-pager status`, `jj --no-pager diff`).
+8. **Visual Verification for UI Changes**: For PRs that modify user-facing UI, capture and visually inspect rendered screenshots (using fake/placeholder data—never real credentials) and embed them in a `## Screenshots` section of the PR description. Follow the repository's `AGENTS.md` for hosting details, defaulting to an orphan `pr-assets` branch so `main` stays binary-free.
 
 ---
 
@@ -67,6 +68,7 @@ Create the Pull Request using GitHub CLI, specifying `--head` explicitly:
 ```bash
 gh pr create --head <name> --title "<title>" --body "<body summary>"
 ```
+For UI-facing changes, include a `## Screenshots` section in the PR body (as many screenshots as needed to show the changed states).
 
 ### Step 6: Monitor CI Checks
 Watch remote GitHub Actions / CI checks until completion:
