@@ -73,6 +73,7 @@ Keep diffs minimal, verify every claim against the codebase before editing, and 
    2. `jj --no-pager bookmark set <head_ref> -r @`
    3. `jj --no-pager git push --bookmark <head_ref>`
 3. Watch CI with `<gh_bin> pr checks <pr> -R <owner/repo> --watch`. If any check fails, fix on `@` in `<scratch_dir>/ws`, re-run affected gates, push, and re-watch until green.
+4. Refresh and verify live PR preview (when available): if `/usr/local/bin/devpod-pr-previews` is executable and `${PR_PREVIEWS_ENABLED:-true}` is `true`, run `/usr/local/bin/devpod-pr-previews --once --pr <pr> --wait` so the preview pod is updated to the new commit, verified healthy (`/api/health` HTTP `200`), and its PR comment reflects the updated SHA before posting the final `addressed-through` summary comment.
 
 ## Step 5 — Reply on GitHub & Clean Up
 1. For each addressed inline review comment (`pulls/<pr>/comments`), post a direct thread reply using `in_reply_to_id` if present, otherwise `id`, as `<root_comment_id>`:

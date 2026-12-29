@@ -156,7 +156,8 @@ Role prompt templates live alongside this file:
      - In the Stage 2 workspace:
        1. If `frontend/**` changed, publish the inspected PNGs to the orphan `pr-assets` branch per `AGENTS.md` Section 3 (clean empty temp `jj` workspace rooted at `pr-assets@origin`).
        2. Describe `@`, create and push bookmark `issue-<num>-<short-slug>`.
-       3. Open PR via `gh pr create -R <owner/repo> --head issue-<num>-<short-slug>` with `Closes #<num>`, summary, verification results, `## Screenshots` (if UI changed), and the clickable Antigravity link. (Fall back to `gh api -X POST repos/<owner>/<repo>/pulls` if GraphQL writes fail.)
-       4. Watch CI via `gh pr checks <pr-num> -R <owner/repo> --watch`; fix any CI failures and re-verify before finishing.
-       5. Swap issue labels: `gh issue edit <num> -R <owner/repo> --remove-label in-progress --add-label in-review`.
-       6. Forget/remove any temporary `jj` workspace and scratch dir `/tmp/issue-teamwork/issue-<num>/`.
+       3. Open PR as a **draft** via `gh pr create --draft -R <owner/repo> --head issue-<num>-<short-slug>` with `Closes #<num>`, summary, verification results, `## Screenshots` (if UI changed), and the clickable Antigravity link. (Fall back to `gh api -X POST repos/<owner>/<repo>/pulls` with `-f draft=true` if GraphQL writes fail.)
+       4. Watch CI via `gh pr checks <pr-num> -R <owner/repo> --watch`; fix any CI failures and re-verify before continuing.
+       5. Wait for live PR preview (when available): if `/usr/local/bin/devpod-pr-previews` is executable and `${PR_PREVIEWS_ENABLED:-true}` is `true`, run `/usr/local/bin/devpod-pr-previews --once --pr <pr-num> --wait` so the preview pod is deployed, verified accessible (`/api/health` HTTP `200`), and its URL is commented on the PR **before** marking ready for review. If preview deployment or health check fails, report the failure rather than silently marking ready without a working preview.
+       6. Mark the PR ready for review (`gh pr ready <pr-num> -R <owner/repo>`) and swap issue labels: `gh issue edit <num> -R <owner/repo> --remove-label in-progress --add-label in-review`.
+       7. Forget/remove any temporary `jj` workspace and scratch dir `/tmp/issue-teamwork/issue-<num>/`.
