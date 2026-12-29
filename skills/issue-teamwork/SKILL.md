@@ -98,11 +98,3 @@ Role prompt templates live alongside this file:
        4. Watch CI via `gh pr checks <pr-num> -R <owner/repo> --watch`; fix any CI failures and re-verify before finishing.
        5. Swap issue labels: `gh issue edit <num> -R <owner/repo> --remove-label in-progress --add-label in-review`.
        6. Forget/remove any temporary `jj` workspace and scratch dir `/tmp/issue-teamwork/issue-<num>/`.
-
-## Devpod Automation Runner
-
-`scripts/issue-teamwork-daemon.sh` provides a persistent, conversation-independent loop for always-on hosts (like the k3s devpod where `agy` CLI does not run `sidecar.json`):
-- Uses `flock` so only one instance runs.
-- Performs a zero-token `gh` pre-check before invoking `agy`.
-- Spawns a fresh headless `agy -p --server --project <id> --mode auto` conversation only when `agent-ready > 0` and `in-progress < MAX_CONCURRENCY`.
-- Supports `--once` for testing/cron integration.
