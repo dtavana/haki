@@ -87,7 +87,7 @@ Never emit bare `conversation://<id>` links in GitHub comments or PR bodies.
 Role prompt templates live alongside this file:
 - `triage-prompt.md` — Stage 1 (Triage & Architect)
 - `implementer-prompt.md` — Stage 2 (Implementer)
-- `visual-qa-prompt.md` — Stage 3 (Visual QA / Screenshotter)
+- `visual-qa-prompt.md` — Stage 3 (Visual & Interactive E2E QA / Screenshotter)
 - `verifier-prompt.md` — Stage 4 (Verifier & Red-Teamer)
 - `pr-feedback-prompt.md` — PR review-feedback mode
 - `pr-rebase-prompt.md` — PR conflict-resolution mode
@@ -96,7 +96,7 @@ Role prompt templates live alongside this file:
 | :--- | :--- | :--- | :--- | :--- |
 | 1 | Triage & Architect | `pro` | `inherit` (read-only) | `brief.md` or `questions.md` |
 | 2 | Implementer | `flash` | `share` (isolated from `main@origin`) | `report.md` + working-copy diff |
-| 3 | Visual QA / Screenshotter *(if `frontend/**` changed)* | `flash` | Same workspace as Stage 2 | `screenshots/*.png` + `visual-report.md` |
+| 3 | Visual & Interactive E2E QA / Screenshotter *(if `frontend/**` changed)* | `flash` | Same workspace as Stage 2 | `screenshots/*.png` + `visual-report.md` |
 | 4 | Verifier & Red-Teamer | `pro` | Read-only on diff + PNGs | `verify-round-<n>.md` (`PASS` / `FAIL`) |
 | 5 | Fix Loop & Shipper | `flash` (r1–r2) → `pro` (r3) | Same workspace as Stage 2 | PR + green CI + `in-review` |
 
@@ -139,9 +139,9 @@ Role prompt templates live alongside this file:
    - Record the implementer's `conversationId` so fix rounds 1–2 can resume it via `send_message`.
    - Implementer starts from `main@origin`, implements strictly from `brief.md`, writes tests, runs every applicable quality gate in `AGENTS.md`, writes `report.md`, and returns status (`DONE`, `DONE_WITH_CONCERNS`, `NEEDS_CONTEXT`, `BLOCKED`). It never self-approves or spawns subagents.
    - If `BLOCKED` or `NEEDS_CONTEXT`: post the blocker/questions + clickable Antigravity link (ending with `<!-- agent:issue-teamwork -->`) on the issue and swap `in-progress` → `needs-clarification`.
-6. **Stage 3 — Visual QA / Screenshotter (`Model: "flash"`, conditional on `frontend/**`):**
-   - Check the diff file list; if any `frontend/**` file changed (or `brief.md` lists UI states), dispatch `visual-qa-prompt.md` against the Stage 2 workspace path.
-   - Uses mocked `/api/**` + fake placeholder data only (never real credentials/IPs), captures Playwright PNGs for every required UI state, and writes `visual-report.md` listing exact PNG paths.
+6. **Stage 3 — Visual & Interactive E2E QA / Screenshotter (`Model: "flash"`, conditional on `frontend/**`):**
+   - Check the diff file list; if any `frontend/**` file changed (or `brief.md` lists UI states or interactive E2E scenarios), dispatch `visual-qa-prompt.md` against the Stage 2 workspace path.
+   - Uses mocked `/api/**` + fake placeholder data only (never real credentials/IPs), runs the required interactive Playwright E2E scenarios (asserting DOM/network invariants under realistic latency and concurrent SSE events where applicable), captures PNGs for every required UI state, and writes `visual-report.md` with E2E pass/fail results and exact PNG paths.
 7. **Stage 4 — Verifier & Red-Teamer (`Model: "pro"`, read-only):**
    - Dispatch a fresh adversarial verifier using `verifier-prompt.md` with `issue.json`, `brief.md`, `report.md`, the Stage 2 workspace diff command (`jj --no-pager diff --git`), and all PNG paths (the verifier must open every PNG with `read_file`).
    - Checks: (a) spec compliance vs. issue + brief, (b) security/red-team/edge cases (SSRF, write-only secrets, credential hygiene, error states, regressions), (c) visual QA (layout, contrast, clipping, overflow, blank renders).

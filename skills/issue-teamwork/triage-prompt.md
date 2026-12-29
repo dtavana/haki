@@ -27,6 +27,7 @@ You are **read-only**: do not edit repository source files, create commits, or m
      - **Security & hygiene notes** (e.g., SSRF, write-only secrets, placeholder data only)
      - **Required tests & quality gates** (exact commands from `AGENTS.md`)
      - **Required UI screenshot states** (list exact views/modals/states if `frontend/**` changes; otherwise `None`)
+     - **Required interactive E2E scenarios** (for UI changes: concrete user interactions, realistic async API latency / concurrent SSE or WebSocket events, and DOM/network invariants to assert; otherwise `None`)
      - **Suggested bookmark slug:** `issue-<num>-<short-slug>`
      Return exactly:
      ```

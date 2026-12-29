@@ -21,7 +21,7 @@ You work in your own isolated workspace. **Do not** spawn subagents, self-approv
    - On fix rounds, stay on your existing change.
    - Run every `jj` mutation as its own shell command and read its output for conflicts or divergence.
 2. Implement strictly what `<scratch_dir>/brief.md` (or `<scratch_dir>/feedback.md`) specifies — or fix every blocking defect listed in `verify-round-<n>.md` on fix rounds. Keep diffs minimal and scoped.
-3. Add or update unit/integration tests covering the new behavior and edge cases.
+3. Add or update unit/integration tests covering the new behavior and edge cases. When a change touches state sync, optimistic updates, or live event streams (SSE/WebSocket/polling), add integration tests exercising real parent-to-child/API/event-stream wiring — not only isolated component tests with mocked callbacks.
 4. Run every applicable local quality gate specified in `AGENTS.md` (backend: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`; frontend: `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm run test`, `npm run build`). Fix all errors until every check passes.
 5. Inspect `jj --no-pager diff --stat` and write a concise summary to `<scratch_dir>/report.md` containing:
    - Status (`DONE`, `DONE_WITH_CONCERNS`, `NEEDS_CONTEXT`, or `BLOCKED`)

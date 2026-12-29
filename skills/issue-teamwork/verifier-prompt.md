@@ -19,8 +19,8 @@ Do **not** edit code or mutate git/jj state. Trust nothing in the Implementer's 
    - SSRF / URL handling / injection / authorization gaps
    - Error handling, empty/loading states, race conditions, boundary inputs
    - Regressions against existing tests or `AGENTS.md` product principles
-3. **Verification Integrity:** Confirm the tests actually test the changed behavior and that every required quality gate in `AGENTS.md` passed.
-4. **Visual Inspection (mandatory if `visual-report.md` exists):** Open **every** PNG listed in `visual-report.md` using `read_file`. Check layout, alignment, readable contrast, clipping, overflow, missing icons/images, and blank renders.
+3. **Verification Integrity:** Confirm the tests actually test the changed behavior and that every required quality gate in `AGENTS.md` passed. When the change involves state sync, optimistic updates, or live event streams, verify that integration tests cover real parent-to-child/API/SSE interactions rather than mocking them away.
+4. **Visual & Interactive E2E Inspection (mandatory if `visual-report.md` exists):** Open **every** PNG listed in `visual-report.md` using `read_file`. Check layout, alignment, readable contrast, clipping, overflow, missing icons/images, and blank renders. Also verify that Stage 3 Playwright E2E assertions actually exercised the changed interactive flows (with realistic latency / concurrent events where applicable) rather than only capturing static renders, and passed with no unexpected errors or regressions.
 
 ## Output
 Write `<scratch_dir>/verify-round-<n>.md` with:
