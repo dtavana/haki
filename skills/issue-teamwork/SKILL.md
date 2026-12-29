@@ -7,9 +7,10 @@ description: Autonomous GitHub issue triage and parallel PR delivery using a 5-s
 
 Autonomously discover, triage, architect, implement, visually inspect, red-team, and submit linked Pull Requests for GitHub issues labeled `agent-ready` — separating cheap/fast execution (`flash`) from high-tier reasoning & adversarial verification (`pro`).
 
-Supports two invocation modes:
+Supports three invocation modes:
 - **Single-issue mode** (recommended for automated runners): one top-level `agy` conversation per issue, already assigned `#<num>` (and typically pre-claimed with `in-progress`).
 - **Batch coordinator mode** (manual invocation): polls all `agent-ready` issues up to the concurrency cap and runs the pipeline for eligible issues.
+- **PR review-feedback mode**: one top-level `agy` conversation per open PR with unaddressed human review comments, following sibling `pr-feedback-prompt.md` (evaluates feedback technically, fixes valid items in an isolated `jj` workspace rooted at `<head_ref>@origin`, pushes, watches CI, and replies inline).
 
 ## Label State Machine
 
@@ -24,7 +25,7 @@ Transitions:
 - Clear issue: `agent-ready` → `in-progress` → `in-review`
 - Ambiguous issue during triage: `agent-ready` / `in-progress` → `needs-clarification`
 - Ambiguous or stuck after 3 fix rounds: `in-progress` → `needs-clarification`
-- Human answers questions and re-applies `agent-ready` → agent re-triages on the next cycle.
+- Human answers `needs-clarification` questions on GitHub → supervised runners automatically requeue `needs-clarification` → `agent-ready` after debounce (or a human can re-apply `agent-ready`) → agent re-triages on the next cycle.
 
 ## Prerequisites & Guardrails
 
@@ -32,7 +33,20 @@ Transitions:
 - Use Jujutsu (`jj`) with `--no-pager` for all VCS operations; never mutate the user's active working copy (`@`).
 - Run every `jj` mutation as its own shell command and read its output for conflicts or divergence.
 - Always specify `Model` explicitly on every `invoke_subagent` call so workers do not silently inherit an expensive session default.
-- Hand artifacts over as files inside a per-issue scratch directory (`/tmp/issue-teamwork/issue-<num>/`), keeping coordinator context lean.
+- Hand artifacts over as files inside a per-issue or per-PR scratch directory (`/tmp/issue-teamwork/issue-<num>/` or `/tmp/issue-teamwork/pr-<pr>/`), keeping coordinator context lean.
+
+## Agent Comment Markers
+
+In single-account GitHub workflows where the human and agent share the same GitHub login, append a hidden HTML marker on its own last line to **every** GitHub issue comment, PR comment, and inline review reply posted by the agent:
+- Standard agent comments, progress notes, `needs-clarification` questions, blocker summaries, and inline PR thread replies:
+  ```markdown
+  <!-- agent:issue-teamwork -->
+  ```
+- Final top-level PR review-feedback summary comment (advances the watermark so completed comments are never reprocessed):
+  ```markdown
+  <!-- agent:issue-teamwork:addressed-through=<target_ts> -->
+  ```
+*(Automated runners also ignore legacy pre-marker comments, bot accounts, blank bodies, and `PENDING` reviews.)*
 
 ## Conversation Title & Clickable Antigravity Link
 
@@ -66,6 +80,7 @@ Role prompt templates live alongside this file:
 - `implementer-prompt.md` — Stage 2 (Implementer)
 - `visual-qa-prompt.md` — Stage 3 (Visual QA / Screenshotter)
 - `verifier-prompt.md` — Stage 4 (Verifier & Red-Teamer)
+- `pr-feedback-prompt.md` — PR review-feedback mode
 
 | Stage | Role | Model Tier | Workspace | Artifact |
 | :--- | :--- | :--- | :--- | :--- |
@@ -92,22 +107,28 @@ Role prompt templates live alongside this file:
      ```bash
      gh issue comment <num> -R <owner/repo> --body "Starting work on #<num> (triage & architecture → implementation → verification).
 
-     <clickable Antigravity link>"
+     <clickable Antigravity link>
+
+     <!-- agent:issue-teamwork -->"
      ```
    - *(In single-issue mode, run this immediately after renaming the conversation so the link is posted before Stage 1 begins.)*
 3. **Create per-issue scratch dir:** `/tmp/issue-teamwork/issue-<num>/` (and `screenshots/` inside it). Save the issue JSON to `issue.json`.
 4. **Stage 1 — Triage & Architect (`Model: "pro"`, `Workspace: "inherit"`):**
    - Dispatch using `triage-prompt.md` with `issue.json` and path to `AGENTS.md`.
    - If the architect returns `NEEDS_CLARIFICATION`:
-     - Post the numbered questions from `questions.md` on the GitHub issue with the clickable Antigravity link and ask the human to reply and re-add `agent-ready`.
+     - Post the numbered questions from `questions.md` on the GitHub issue with the clickable Antigravity link, ending with `<!-- agent:issue-teamwork -->`, and ask the human to reply (which auto-requeues under supervised runners) or re-add `agent-ready`.
      - Swap labels: `gh issue edit <num> -R <owner/repo> --remove-label agent-ready --remove-label in-progress --add-label needs-clarification`.
      - Do **not** spam chat unless explicitly requested.
    - If the architect returns `READY` with `brief.md`: continue to Stage 2.
-5. **Stage 2 — Implementer (`Model: "flash"`, `Workspace: "share"`):**
-   - Dispatch using `implementer-prompt.md`, pointing strictly to `brief.md`, `report.md`, and `AGENTS.md`.
+5. **Stage 2 — Implementer (`Model: "flash"`):**
+   - **Workspace isolation:** For `JJ_Git` repositories, `invoke_subagent(Workspace: "share")` is unsupported. Check `jj --no-pager workspace list` first; if a stale `issue-<num>-ws` exists from an interrupted prior run, forget it (`jj --no-pager workspace forget issue-<num>-ws` as its own command) and `rm -rf /tmp/issue-teamwork/issue-<num>/ws`. Then run each `jj` mutation as its own command:
+     1. `jj --no-pager git fetch`
+     2. `jj --no-pager workspace add --name issue-<num>-ws -r main@origin /tmp/issue-teamwork/issue-<num>/ws`
+     Pass `<workspace_path>` (`/tmp/issue-teamwork/issue-<num>/ws`) to Stage 2 with `Workspace: "inherit"`. (For non-`JJ_Git` repos where `share` is supported, use `Workspace: "share"` directly.)
+   - Dispatch using `implementer-prompt.md`, pointing strictly to `brief.md`, `report.md`, `AGENTS.md`, and `<workspace_path>` when pre-created.
    - Record the implementer's `conversationId` so fix rounds 1–2 can resume it via `send_message`.
    - Implementer starts from `main@origin`, implements strictly from `brief.md`, writes tests, runs every applicable quality gate in `AGENTS.md`, writes `report.md`, and returns status (`DONE`, `DONE_WITH_CONCERNS`, `NEEDS_CONTEXT`, `BLOCKED`). It never self-approves or spawns subagents.
-   - If `BLOCKED` or `NEEDS_CONTEXT`: post the blocker/questions + clickable Antigravity link on the issue and swap `in-progress` → `needs-clarification`.
+   - If `BLOCKED` or `NEEDS_CONTEXT`: post the blocker/questions + clickable Antigravity link (ending with `<!-- agent:issue-teamwork -->`) on the issue and swap `in-progress` → `needs-clarification`.
 6. **Stage 3 — Visual QA / Screenshotter (`Model: "flash"`, conditional on `frontend/**`):**
    - Check the diff file list; if any `frontend/**` file changed (or `brief.md` lists UI states), dispatch `visual-qa-prompt.md` against the Stage 2 workspace path.
    - Uses mocked `/api/**` + fake placeholder data only (never real credentials/IPs), captures Playwright PNGs for every required UI state, and writes `visual-report.md` listing exact PNG paths.
@@ -120,7 +141,7 @@ Role prompt templates live alongside this file:
      - Rounds 1–2: resume the Stage 2 Implementer via `send_message` with the path to `verify-round-<n>.md`.
      - Round 3 (escalation): dispatch a **fresh `pro` Implementer** against the same workspace with `brief.md` + `verify-round-2.md`.
      - After each fix, re-run applicable quality gates + Stage 3 Visual QA (if UI changed), then re-run a fresh Stage 4 `pro` Verifier.
-     - If still `FAIL` after 3 rounds: post a concise blocker summary referencing the remaining defects + clickable Antigravity link on the GitHub issue, swap `in-progress` → `needs-clarification`, clean up any temporary workspace, and stop.
+     - If still `FAIL` after 3 rounds: post a concise blocker summary referencing the remaining defects + clickable Antigravity link (ending with `<!-- agent:issue-teamwork -->`) on the GitHub issue, swap `in-progress` → `needs-clarification`, clean up any temporary workspace, and stop.
    - **On `PASS`:**
      - In the Stage 2 workspace:
        1. If `frontend/**` changed, publish the inspected PNGs to the orphan `pr-assets` branch per `AGENTS.md` Section 3 (clean empty temp `jj` workspace rooted at `pr-assets@origin`).
