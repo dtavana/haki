@@ -1,6 +1,6 @@
 ---
-trigger: always_on
-description: Standard workflow for creating and verifying Pull Requests with Jujutsu (jj) and GitHub CLI (gh)
+trigger: model_decision
+description: Required before pushing changes, creating or updating Pull Requests, or checking CI — enforces no direct push to main, pre-PR verification, jj bookmarks, explicit gh pr create --head, UI screenshot checks, and gh pr checks --watch.
 ---
 
 # Pull Request (PR) Workflow Standard

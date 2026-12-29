@@ -1,6 +1,6 @@
 ---
-trigger: always_on
-description: Surface whether new or edited global skills, rules, agents, hooks, or plugins should be committed to haki for cross-machine sync
+trigger: model_decision
+description: Required when creating, editing, or relocating Antigravity skills, rules, agents, hooks, or plugins — decides where they belong (haki, external repo, project .agents/, or local config) and documents the direct-push-to-main exception for haki.
 ---
 
 # Haki Customization Sync Standard
