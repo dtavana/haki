@@ -7,18 +7,22 @@ description: Autonomous GitHub issue triage and parallel PR delivery using a 5-s
 
 Autonomously discover, triage, architect, implement, visually inspect, red-team, and submit linked Pull Requests for GitHub issues labeled `agent-ready` — separating cheap/fast execution (`flash`) from high-tier reasoning & adversarial verification (`pro`).
 
+Supports two invocation modes:
+- **Single-issue mode** (recommended for automated runners): one top-level `agy` conversation per issue, already assigned `#<num>` (and typically pre-claimed with `in-progress`).
+- **Batch coordinator mode** (manual invocation): polls all `agent-ready` issues up to the concurrency cap and runs the pipeline for eligible issues.
+
 ## Label State Machine
 
 | Label | Meaning | Who sets it |
 | :--- | :--- | :--- |
 | `agent-ready` | Issue is scoped and ready for autonomous agent pickup | Human (or after answering clarification questions) |
-| `in-progress` | Agent has claimed the issue and is actively implementing it | Agent |
+| `in-progress` | Agent has claimed the issue and is actively implementing it | Runner / Agent |
 | `needs-clarification` | Agent posted open questions or blockers on the issue and stopped | Agent |
 | `in-review` | Linked PR is open with green CI awaiting human review | Agent |
 
 Transitions:
 - Clear issue: `agent-ready` → `in-progress` → `in-review`
-- Ambiguous issue during triage: `agent-ready` → `needs-clarification`
+- Ambiguous issue during triage: `agent-ready` / `in-progress` → `needs-clarification`
 - Ambiguous or stuck after 3 fix rounds: `in-progress` → `needs-clarification`
 - Human answers questions and re-applies `agent-ready` → agent re-triages on the next cycle.
 
@@ -29,10 +33,31 @@ Transitions:
 - Run every `jj` mutation as its own shell command and read its output for conflicts or divergence.
 - Always specify `Model` explicitly on every `invoke_subagent` call so workers do not silently inherit an expensive session default.
 - Hand artifacts over as files inside a per-issue scratch directory (`/tmp/issue-teamwork/issue-<num>/`), keeping coordinator context lean.
-- Include the Jetski conversation reference in GitHub comments and PR footers:
-  ```markdown
-  Conversation: `conversation://<conversation-id>`
-  ```
+
+## Conversation Title & Clickable Antigravity Link
+
+Never emit bare `conversation://<id>` links in GitHub comments or PR bodies.
+
+1. **In single-issue mode, rename the top-level conversation immediately** via `ConversationService/UpdateConversation` so it is scannable in the Antigravity sidebar:
+   ```bash
+   curl -sS -X POST \
+     "http://$ANTIGRAVITY_LS_ADDRESS/product.v1.ConversationService/UpdateConversation" \
+     -H "Content-Type: application/json" \
+     -H "Connect-Protocol-Version: 1" \
+     -H "x-antigravity-csrf-token: $ANTIGRAVITY_CSRF_TOKEN" \
+     -d '{"conversationId": "'"$ANTIGRAVITY_CONVERSATION_ID"'", "annotations": {"title": "Issue #<num>: <short issue title>", "tags": ["issue-teamwork"]}}'
+   ```
+   *(Skip cleanly if `$ANTIGRAVITY_LS_ADDRESS` or `$ANTIGRAVITY_CSRF_TOKEN` is unset.)*
+2. **Build a clickable conversation link** for every GitHub comment and PR footer:
+   - If the prompt provides a Remote Control URL base (e.g. `https://antigravity.google.com/r/<instance-id>?p=c%2F`), format:
+     ```markdown
+     [Open conversation in Antigravity](<url-base><conversation-id>)
+     ```
+   - Otherwise, fall back to:
+     ```markdown
+     [Open Antigravity](https://antigravity.google.com) (`<conversation-id>`)
+     ```
+   - Never read or log secret tokens from daemon state files.
 
 ## 5-Stage Tiered Multi-Subagent Pipeline
 
@@ -52,36 +77,42 @@ Role prompt templates live alongside this file:
 
 ## Coordinator Loop
 
-1. **Discover eligible work & open PRs:**
-   ```bash
-   gh issue list -R <owner/repo> --state open --label agent-ready --limit 30 --json number,title,body,labels,comments
-   gh issue list -R <owner/repo> --state open --label in-progress --limit 30 --json number,title,labels
-   gh pr list -R <owner/repo> --state open --limit 50 --json number,title,body,headRefName,isDraft
-   ```
-2. **Duplicate-work & concurrency guard:**
-   - Default concurrency cap: **2** parallel issues at a time (override only if explicitly configured).
-   - Skip any issue that already has an open linked PR (matching `Closes #<num>`, `Fixes #<num>`, `Resolves #<num>`, `#<num>` in title/body, or head branch prefix `issue-<num>-`).
-   - Compute available slots: `slots = max_concurrency - count(in-progress)`. If `slots <= 0` or no `agent-ready` issues remain, stop quietly with no chat noise.
-3. **Create per-issue scratch dir:** `/tmp/issue-teamwork/issue-<num>/` (and `screenshots/` inside it).
+1. **Identify target issue(s):**
+   - **Single-issue mode:** You were invoked for one specific issue `#<num>`. Fetch its JSON (`gh issue view <num> -R <owner/repo> --json number,title,body,labels,comments`). Rename this conversation (above), ensure it has `in-progress` (removing `agent-ready` if still set), and jump straight to step 3.
+   - **Batch coordinator mode:** Discover open work and PRs:
+     ```bash
+     gh issue list -R <owner/repo> --state open --label agent-ready --limit 30 --json number,title,body,labels,comments
+     gh issue list -R <owner/repo> --state open --label in-progress --limit 30 --json number,title,labels
+     gh pr list -R <owner/repo> --state open --limit 50 --json number,title,body,headRefName,isDraft
+     ```
+     Enforce concurrency cap (**2** parallel issues by default). Skip any issue that already has `in-progress` or an open linked PR (matching `Closes #<num>`, `Fixes #<num>`, `Resolves #<num>`, `#<num>` word boundary in title/body, or head branch prefix `issue-<num>-`). If `slots <= 0` or no eligible `agent-ready` issues remain, stop quietly with no chat noise.
+2. **Claim issue & post mandatory "Starting work" comment:**
+   - Ensure labels reflect `in-progress` (`gh issue edit <num> -R <owner/repo> --remove-label agent-ready --add-label in-progress`).
+   - **Always post a brief "Starting work" comment** on the GitHub issue right away so the reviewer has a clickable link to watch progress live:
+     ```bash
+     gh issue comment <num> -R <owner/repo> --body "Starting work on #<num> (triage & architecture → implementation → verification).
+
+     <clickable Antigravity link>"
+     ```
+   - *(In single-issue mode, run this immediately after renaming the conversation so the link is posted before Stage 1 begins.)*
+3. **Create per-issue scratch dir:** `/tmp/issue-teamwork/issue-<num>/` (and `screenshots/` inside it). Save the issue JSON to `issue.json`.
 4. **Stage 1 — Triage & Architect (`Model: "pro"`, `Workspace: "inherit"`):**
-   - Dispatch using `triage-prompt.md` with the issue JSON (body + comments) and path to `AGENTS.md`.
+   - Dispatch using `triage-prompt.md` with `issue.json` and path to `AGENTS.md`.
    - If the architect returns `NEEDS_CLARIFICATION`:
-     - Post the numbered questions from `questions.md` on the GitHub issue with ``Conversation: `conversation://<coordinator-conversation-id>` `` and ask the human to reply and re-add `agent-ready`.
-     - Swap labels: `gh issue edit <num> -R <owner/repo> --remove-label agent-ready --add-label needs-clarification`.
-     - Do **not** spam the chat unless explicitly requested.
-   - If the architect returns `READY` with `brief.md`:
-     - Claim the issue immediately before coding: `gh issue edit <num> -R <owner/repo> --remove-label agent-ready --add-label in-progress`.
-     - Optionally post a brief "Starting work" comment linking `conversation://<coordinator-conversation-id>`.
+     - Post the numbered questions from `questions.md` on the GitHub issue with the clickable Antigravity link and ask the human to reply and re-add `agent-ready`.
+     - Swap labels: `gh issue edit <num> -R <owner/repo> --remove-label agent-ready --remove-label in-progress --add-label needs-clarification`.
+     - Do **not** spam chat unless explicitly requested.
+   - If the architect returns `READY` with `brief.md`: continue to Stage 2.
 5. **Stage 2 — Implementer (`Model: "flash"`, `Workspace: "share"`):**
    - Dispatch using `implementer-prompt.md`, pointing strictly to `brief.md`, `report.md`, and `AGENTS.md`.
    - Record the implementer's `conversationId` so fix rounds 1–2 can resume it via `send_message`.
    - Implementer starts from `main@origin`, implements strictly from `brief.md`, writes tests, runs every applicable quality gate in `AGENTS.md`, writes `report.md`, and returns status (`DONE`, `DONE_WITH_CONCERNS`, `NEEDS_CONTEXT`, `BLOCKED`). It never self-approves or spawns subagents.
-   - If `BLOCKED` or `NEEDS_CONTEXT`: post the blocker/questions + `conversation://<id>` on the issue and swap `in-progress` → `needs-clarification`.
+   - If `BLOCKED` or `NEEDS_CONTEXT`: post the blocker/questions + clickable Antigravity link on the issue and swap `in-progress` → `needs-clarification`.
 6. **Stage 3 — Visual QA / Screenshotter (`Model: "flash"`, conditional on `frontend/**`):**
    - Check the diff file list; if any `frontend/**` file changed (or `brief.md` lists UI states), dispatch `visual-qa-prompt.md` against the Stage 2 workspace path.
    - Uses mocked `/api/**` + fake placeholder data only (never real credentials/IPs), captures Playwright PNGs for every required UI state, and writes `visual-report.md` listing exact PNG paths.
 7. **Stage 4 — Verifier & Red-Teamer (`Model: "pro"`, read-only):**
-   - Dispatch a fresh adversarial verifier using `verifier-prompt.md` with the issue text, `brief.md`, `report.md`, the Stage 2 workspace diff command (`jj --no-pager diff --git`), and all PNG paths (the verifier must open every PNG with `read_file`).
+   - Dispatch a fresh adversarial verifier using `verifier-prompt.md` with `issue.json`, `brief.md`, `report.md`, the Stage 2 workspace diff command (`jj --no-pager diff --git`), and all PNG paths (the verifier must open every PNG with `read_file`).
    - Checks: (a) spec compliance vs. issue + brief, (b) security/red-team/edge cases (SSRF, write-only secrets, credential hygiene, error states, regressions), (c) visual QA (layout, contrast, clipping, overflow, blank renders).
    - Writes `verify-round-<n>.md` ending with `VERDICT: PASS` or `VERDICT: FAIL` plus numbered blocking defects.
 8. **Stage 5 — Fix Loop & Shipper:**
@@ -89,12 +120,12 @@ Role prompt templates live alongside this file:
      - Rounds 1–2: resume the Stage 2 Implementer via `send_message` with the path to `verify-round-<n>.md`.
      - Round 3 (escalation): dispatch a **fresh `pro` Implementer** against the same workspace with `brief.md` + `verify-round-2.md`.
      - After each fix, re-run applicable quality gates + Stage 3 Visual QA (if UI changed), then re-run a fresh Stage 4 `pro` Verifier.
-     - If still `FAIL` after 3 rounds: post a concise blocker summary referencing the remaining defects + ``Conversation: `conversation://<coordinator-conversation-id>` `` on the GitHub issue, swap `in-progress` → `needs-clarification`, clean up any temporary workspace, and stop.
+     - If still `FAIL` after 3 rounds: post a concise blocker summary referencing the remaining defects + clickable Antigravity link on the GitHub issue, swap `in-progress` → `needs-clarification`, clean up any temporary workspace, and stop.
    - **On `PASS`:**
-     - Instruct the shipping worker (or run in the Stage 2 workspace):
+     - In the Stage 2 workspace:
        1. If `frontend/**` changed, publish the inspected PNGs to the orphan `pr-assets` branch per `AGENTS.md` Section 3 (clean empty temp `jj` workspace rooted at `pr-assets@origin`).
        2. Describe `@`, create and push bookmark `issue-<num>-<short-slug>`.
-       3. Open PR via `gh pr create -R <owner/repo> --head issue-<num>-<short-slug>` with `Closes #<num>`, summary, verification results, `## Screenshots` (if UI changed), and ``Conversation: `conversation://<implementer-or-coordinator-id>` ``. (Fall back to `gh api -X POST repos/<owner>/<repo>/pulls` if GraphQL writes fail.)
+       3. Open PR via `gh pr create -R <owner/repo> --head issue-<num>-<short-slug>` with `Closes #<num>`, summary, verification results, `## Screenshots` (if UI changed), and the clickable Antigravity link. (Fall back to `gh api -X POST repos/<owner>/<repo>/pulls` if GraphQL writes fail.)
        4. Watch CI via `gh pr checks <pr-num> -R <owner/repo> --watch`; fix any CI failures and re-verify before finishing.
        5. Swap issue labels: `gh issue edit <num> -R <owner/repo> --remove-label in-progress --add-label in-review`.
        6. Forget/remove any temporary `jj` workspace and scratch dir `/tmp/issue-teamwork/issue-<num>/`.
