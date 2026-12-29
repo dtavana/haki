@@ -8,10 +8,10 @@ description: Autonomous GitHub issue triage and parallel PR delivery using a 5-s
 Autonomously discover, triage, architect, implement, visually inspect, red-team, and submit linked Pull Requests for GitHub issues labeled `agent-ready` — separating cheap/fast execution (`flash`) from high-tier reasoning & adversarial verification (`pro`).
 
 Supports three invocation modes:
-- **Single-issue mode** (recommended for automated runners): one top-level `agy` conversation per issue, already assigned `#<num>` (and typically pre-claimed with `in-progress`).
+- **Single-issue mode** (recommended for automated runners): one top-level `agy` conversation per issue/PR lifecycle, already assigned `#<num>` (and typically pre-claimed with `in-progress`). Automated runners reuse the existing conversation via `--conversation <id>` on clarification re-runs (discovered from the Antigravity link in GitHub comments/PR body, falling back to a new conversation if not found locally).
 - **Batch coordinator mode** (manual invocation): polls all `agent-ready` issues up to the concurrency cap and runs the pipeline for eligible issues.
-- **PR review-feedback mode**: one top-level `agy` conversation per open PR with unaddressed human review comments, following sibling `pr-feedback-prompt.md` (evaluates feedback technically, fixes valid items in an isolated `jj` workspace rooted at `<head_ref>@origin`, pushes, watches CI, and replies inline).
-- **PR conflict-resolution mode**: one top-level `agy` conversation per open conflicting PR (`mergeable == "CONFLICTING"` / `dirty`), following sibling `pr-rebase-prompt.md` (rebases onto `<base_ref>@origin` in an isolated `jj` workspace, resolves conflicts oldest-first, verifies with quality gates / Visual QA / `pro` Verifier, pushes, and watches CI).
+- **PR review-feedback mode**: one top-level `agy` conversation per open PR with unaddressed human review comments, following sibling `pr-feedback-prompt.md` (evaluates feedback technically, fixes valid items in an isolated `jj` workspace rooted at `<head_ref>@origin`, pushes, watches CI, and replies inline). Automated runners reuse the issue/PR lifecycle conversation via `--conversation <id>` (discovered from PR comments, PR body, or linked issue comments, falling back to a new conversation if not found locally) so implementation, clarification re-runs, review feedback, and merge-conflict rebases share context.
+- **PR conflict-resolution mode**: one top-level `agy` conversation per open conflicting PR (`mergeable == "CONFLICTING"` / `dirty`), following sibling `pr-rebase-prompt.md` (rebases onto `<base_ref>@origin` in an isolated `jj` workspace, resolves conflicts oldest-first, verifies with quality gates / Visual QA / `pro` Verifier, pushes, and watches CI). Automated runners reuse the issue/PR lifecycle conversation via `--conversation <id>` (same discovery and fallback as review-feedback mode) so context carries across the full lifecycle.
 
 ## Label State Machine
 
@@ -61,7 +61,7 @@ In single-account GitHub workflows where the human and agent share the same GitH
 
 Never emit bare `conversation://<id>` links in GitHub comments or PR bodies.
 
-1. **In single-issue mode, rename the top-level conversation immediately** via `ConversationService/UpdateConversation` so it is scannable in the Antigravity sidebar:
+1. **Set the top-level conversation title on fresh runs** via `ConversationService/UpdateConversation` so it is scannable in the Antigravity sidebar (when resuming an existing issue/PR lifecycle conversation, preserve the existing lifecycle title or update cleanly to `"Issue #<num> / PR #<pr>: <short title>"` rather than overwriting it with a transient action title like `"resolve merge conflicts"`):
    ```bash
    curl -sS -X POST \
      "http://$ANTIGRAVITY_LS_ADDRESS/product.v1.ConversationService/UpdateConversation" \

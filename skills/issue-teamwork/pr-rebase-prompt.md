@@ -14,14 +14,14 @@ Rebase cleanly onto `<base_ref>@origin`, preserve both `<base_ref>`'s newly land
 - Clickable Antigravity link format: `[Open conversation in Antigravity](<url-base><conversation-id>)` (or `[Open Antigravity](https://antigravity.google.com) (\`<conversation-id>\`)` if no Remote Control base URL is provided; never bare `conversation://`)
 
 ## Immediate Setup
-1. Rename this top-level conversation via `ConversationService/UpdateConversation` (skip cleanly if `$ANTIGRAVITY_LS_ADDRESS` or `$ANTIGRAVITY_CSRF_TOKEN` is unset):
+1. Set this top-level conversation's title/tags via `ConversationService/UpdateConversation` (skip cleanly if `$ANTIGRAVITY_LS_ADDRESS` or `$ANTIGRAVITY_CSRF_TOKEN` is unset). If resuming an existing issue/PR lifecycle conversation, do **not** overwrite the title with `"resolve merge conflicts"` — only set the initial title on a fresh conversation, or keep `"PR #<pr>: <short PR title>"` with tags `["issue-teamwork", "pr-conflict"]`, and leverage existing conversation context while still checking `jj` state on disk:
    ```bash
    curl -sS -X POST \
      "http://$ANTIGRAVITY_LS_ADDRESS/product.v1.ConversationService/UpdateConversation" \
      -H "Content-Type: application/json" \
      -H "Connect-Protocol-Version: 1" \
      -H "x-antigravity-csrf-token: $ANTIGRAVITY_CSRF_TOKEN" \
-     -d '{"conversationId": "'"$ANTIGRAVITY_CONVERSATION_ID"'", "annotations": {"title": "PR #<pr>: resolve merge conflicts (<short PR title>)", "tags": ["issue-teamwork", "pr-conflict"]}}'
+     -d '{"conversationId": "'"$ANTIGRAVITY_CONVERSATION_ID"'", "annotations": {"title": "PR #<pr>: <short PR title>", "tags": ["issue-teamwork", "pr-conflict"]}}'
    ```
 2. Post a short "Resolving merge conflicts" comment on PR `#<pr>` (`<gh_bin> pr comment <pr> -R <owner/repo> --body "..."`, falling back to `<gh_bin> api -X POST repos/<owner>/<repo>/issues/<pr>/comments -f body="..."`) with the clickable Antigravity link and ending with `<!-- agent:issue-teamwork -->` on its own last line. Do **not** emit `rebased-onto` or `failed-rebase` yet.
 
