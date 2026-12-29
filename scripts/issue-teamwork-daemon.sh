@@ -73,6 +73,11 @@ run_cycle() {
     return 0
   fi
 
+  if ! "$AGY_BIN" server status >/dev/null 2>&1; then
+    log "agy server not ready yet; deferring dispatch to next cycle"
+    return 0
+  fi
+
   local prompt
   prompt="$(build_prompt)"
   log "dispatching fresh agy conversation: $ready_count agent-ready, $in_progress_count/$MAX_CONCURRENCY in-progress ($REPO)"
