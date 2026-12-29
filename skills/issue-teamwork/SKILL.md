@@ -96,7 +96,7 @@ Role prompt templates live alongside this file:
 | :--- | :--- | :--- | :--- | :--- |
 | 1 | Triage & Architect | `pro` | `inherit` (read-only) | `brief.md` or `questions.md` |
 | 2 | Implementer | `flash` | `share` (isolated from `main@origin`) | `report.md` + working-copy diff |
-| 3 | Visual & Interactive E2E QA / Screenshotter *(if `frontend/**` changed)* | `flash` | Same workspace as Stage 2 | `screenshots/*.png` + `visual-report.md` |
+| 3 | Visual & Interactive E2E QA / Screenshotter *(if `frontend/**` changed)* | `flash` | Same workspace as Stage 2 | `screenshots/*.png`, `*.gif` + `visual-report.md` |
 | 4 | Verifier & Red-Teamer | `pro` | Read-only on diff + PNGs | `verify-round-<n>.md` (`PASS` / `FAIL`) |
 | 5 | Fix Loop & Shipper | `flash` (r1–r2) → `pro` (r3) | Same workspace as Stage 2 | PR + green CI + `in-review` |
 
@@ -141,7 +141,7 @@ Role prompt templates live alongside this file:
    - If `BLOCKED` or `NEEDS_CONTEXT`: post the blocker/questions + clickable Antigravity link (ending with `<!-- agent:issue-teamwork -->`) on the issue and swap `in-progress` → `needs-clarification`.
 6. **Stage 3 — Visual & Interactive E2E QA / Screenshotter (`Model: "flash"`, conditional on `frontend/**`):**
    - Check the diff file list; if any `frontend/**` file changed (or `brief.md` lists UI states or interactive E2E scenarios), dispatch `visual-qa-prompt.md` against the Stage 2 workspace path.
-   - Uses mocked `/api/**` + fake placeholder data only (never real credentials/IPs), runs the required interactive Playwright E2E scenarios (asserting DOM/network invariants under realistic latency and concurrent SSE events where applicable), captures PNGs for every required UI state, and writes `visual-report.md` with E2E pass/fail results and exact PNG paths.
+   - Uses mocked `/api/**` + fake placeholder data only (never real credentials/IPs), runs the required interactive Playwright E2E scenarios (asserting DOM/network invariants under realistic latency and concurrent SSE events where applicable), records interactive E2E flows to `.gif` alongside PNGs for every required UI state, and writes `visual-report.md` with E2E pass/fail results and exact PNG/GIF paths.
 7. **Stage 4 — Verifier & Red-Teamer (`Model: "pro"`, read-only):**
    - Dispatch a fresh adversarial verifier using `verifier-prompt.md` with `issue.json`, `brief.md`, `report.md`, the Stage 2 workspace diff command (`jj --no-pager diff --git`), and all PNG paths (the verifier must open every PNG with `read_file`).
    - Checks: (a) spec compliance vs. issue + brief, (b) security/red-team/edge cases (SSRF, write-only secrets, credential hygiene, error states, regressions), (c) visual QA (layout, contrast, clipping, overflow, blank renders).
@@ -154,9 +154,9 @@ Role prompt templates live alongside this file:
      - If still `FAIL` after 3 rounds: post a concise blocker summary referencing the remaining defects + clickable Antigravity link (ending with `<!-- agent:issue-teamwork -->`) on the GitHub issue, swap `in-progress` → `needs-clarification`, clean up any temporary workspace, and stop.
    - **On `PASS`:**
      - In the Stage 2 workspace:
-       1. If `frontend/**` changed, publish the inspected PNGs to the orphan `pr-assets` branch per `AGENTS.md` Section 3 (clean empty temp `jj` workspace rooted at `pr-assets@origin`).
+       1. If `frontend/**` changed, publish the inspected PNGs and GIFs to the orphan `pr-assets` branch per `AGENTS.md` Section 3 (clean empty temp `jj` workspace rooted at `pr-assets@origin`).
        2. Describe `@`, create and push bookmark `issue-<num>-<short-slug>`.
-       3. Open PR as a **draft** via `gh pr create --draft -R <owner/repo> --head issue-<num>-<short-slug>` with `Closes #<num>`, summary, verification results, `## Screenshots` (if UI changed), and the clickable Antigravity link. (Fall back to `gh api -X POST repos/<owner>/<repo>/pulls` with `-f draft=true` if GraphQL writes fail.)
+       3. Open PR as a **draft** via `gh pr create --draft -R <owner/repo> --head issue-<num>-<short-slug>` with `Closes #<num>`, summary, verification results, `## Screenshots` (embedding both PNGs and GIFs if UI changed), and the clickable Antigravity link. (Fall back to `gh api -X POST repos/<owner>/<repo>/pulls` with `-f draft=true` if GraphQL writes fail.)
        4. Watch CI via `gh pr checks <pr-num> -R <owner/repo> --watch`; fix any CI failures and re-verify before continuing.
        5. Wait for live PR preview (when available): if `/usr/local/bin/devpod-pr-previews` is executable and `${PR_PREVIEWS_ENABLED:-true}` is `true`, run `/usr/local/bin/devpod-pr-previews --once --pr <pr-num> --wait` so the preview pod is deployed, verified accessible (`/api/health` HTTP `200`), and its URL is commented on the PR **before** marking ready for review. If preview deployment or health check fails, report the failure rather than silently marking ready without a working preview.
        6. Mark the PR ready for review (`gh pr ready <pr-num> -R <owner/repo>`) and swap issue labels: `gh issue edit <num> -R <owner/repo> --remove-label in-progress --add-label in-review`.
